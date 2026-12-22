@@ -7,7 +7,8 @@ memory = "memory.json"
 volume = 150             # 0-255
 led_brightness = 70      # 0-255
 screen_brightness = 140  # 0-255
-# chattiness = 3         # 1-10: 1 sleeps for hours, 10 does something every few minutes
+# chattiness = 3         # 1-10: 1 sleeps for hours, 10 does something every few minutes. Or the Home Assistant
+#                        # entity to follow, which needs [home_assistant]: "input_number.blip_chattiness"
 # plant_yaw = 45         # where the plant is; degrees, positive is Blip's left
 
 [chat]

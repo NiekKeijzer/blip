@@ -4,6 +4,8 @@ use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
+const CALM: u8 = 3;
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -29,8 +31,39 @@ pub struct RobotConfig {
     /// Where the suspicious plant is, in degrees; positive is Blip's left.
     pub plant_yaw: Option<i16>,
     /// How often Blip does something by itself, from 1 (asleep for hours) to 10 (every few minutes).
-    #[serde(default = "calm")]
-    pub chattiness: u8,
+    #[serde(default)]
+    pub chattiness: Chattiness,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged, expecting = "expected a whole number from 1 to 10, or a Home Assistant entity")]
+pub enum Chattiness {
+    Fixed(u8),
+    /// A Home Assistant entity with a number, such as an `input_number`.
+    Entity(String),
+}
+
+impl Default for Chattiness {
+    fn default() -> Self {
+        Self::Fixed(CALM)
+    }
+}
+
+impl Chattiness {
+    /// Until Home Assistant has told the value of an entity, Blip is calm.
+    pub fn at_start(&self) -> u8 {
+        match self {
+            Self::Fixed(chattiness) => *chattiness,
+            Self::Entity(_) => CALM,
+        }
+    }
+
+    pub fn entity(&self) -> Option<&str> {
+        match self {
+            Self::Fixed(_) => None,
+            Self::Entity(entity) => Some(entity),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -122,10 +155,6 @@ pub struct Watch {
     pub below: Option<f64>,
 }
 
-fn calm() -> u8 {
-    3
-}
-
 fn mqtt_port() -> u16 {
     1883
 }
@@ -146,8 +175,11 @@ impl Config {
 
     fn parse(text: &str) -> Result<Self> {
         let config: Self = toml::from_str(text)?;
-        let chattiness = config.robot.chattiness;
+        let chattiness = config.robot.chattiness.at_start();
         ensure!((1..=10).contains(&chattiness), "chattiness is {chattiness}, but must be from 1 to 10");
+        if let Some(entity) = config.robot.chattiness.entity() {
+            ensure!(config.home_assistant.is_some(), "chattiness is {entity}, but there is no [home_assistant]");
+        }
         Ok(config)
     }
 }
@@ -189,16 +221,23 @@ mod tests {
     }
 
     #[test]
-    fn chattiness_is_optional_and_within_limits() {
-        let chattiness = |setting: &str| {
+    fn chattiness_is_a_level_or_an_entity() {
+        let parse = |setting: &str, more: &str| {
             let robot = format!("volume = 1, led_brightness = 1, screen_brightness = 1{setting}");
-            let text = format!("listen = ''\nmemory = ''\nrobot = {{ {robot} }}\nvoice = {{ provider = 'kokoro' }}");
+            let text =
+                format!("listen = ''\nmemory = ''\nrobot = {{ {robot} }}\nvoice = {{ provider = 'kokoro' }}\n{more}");
             Config::parse(&text).map(|config| config.robot.chattiness)
         };
+        let chattiness = |setting: &str| parse(setting, "").map(|chattiness| chattiness.at_start());
         assert_eq!(chattiness("").unwrap(), 3);
         assert_eq!(chattiness(", chattiness = 10").unwrap(), 10);
         for wrong in ["0", "-1", "11", "0.5"] {
             assert!(chattiness(&format!(", chattiness = {wrong}")).is_err(), "{wrong}");
         }
+
+        let entity = ", chattiness = 'input_number.blip'";
+        assert!(parse(entity, "").is_err(), "nobody to ask");
+        let followed = parse(entity, "home_assistant = { url = '' }").unwrap();
+        assert_eq!((followed.entity(), followed.at_start()), (Some("input_number.blip"), 3));
     }
 }

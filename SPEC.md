@@ -220,7 +220,9 @@ Checked in this order:
 | `high` | 20 s | Build failed, agent finished, laundry done, print finished |
 | `urgent` | none | Doorbell, print failed, overheating server |
 
-`chattiness` in `brain.toml` runs from 1 to 10, and is 3 by default. The table shows the gaps at 10. Every
+`chattiness` in `brain.toml` runs from 1 to 10, and is 3 by default. It is either that number, or a Home
+Assistant entity that holds one, such as an `input_number`. Blip then follows the entity right away, wakes up
+when it goes up, and is at 3 until Home Assistant has told its value. The table shows the gaps at 10. Every
 step down makes those of `low` and `normal` 1.5 times as long, and so the pauses between idle activities
 (8.6). `high` and `urgent` stay as they are: they matter however quiet Blip is.
 
