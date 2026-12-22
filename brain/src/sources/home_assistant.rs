@@ -15,9 +15,10 @@ use tracing::{info, warn};
 
 const RETRY: Duration = Duration::from_secs(15);
 
-pub async fn run(config: HomeAssistantConfig, token: String, inputs: mpsc::Sender<Input>) {
+/// `chattiness` is the entity that sets it, if there is one.
+pub async fn run(config: HomeAssistantConfig, chattiness: Option<String>, token: String, inputs: mpsc::Sender<Input>) {
     loop {
-        if let Err(error) = follow(&config, &token, &inputs).await {
+        if let Err(error) = follow(&config, chattiness.as_deref(), &token, &inputs).await {
             warn!("Home Assistant: {error:#}; retrying in {} s", RETRY.as_secs());
         }
         tokio::time::sleep(RETRY).await;
@@ -32,7 +33,12 @@ struct EntityState {
     attributes: Value,
 }
 
-async fn follow(config: &HomeAssistantConfig, token: &str, inputs: &mpsc::Sender<Input>) -> Result<()> {
+async fn follow(
+    config: &HomeAssistantConfig,
+    chattiness: Option<&str>,
+    token: &str,
+    inputs: &mpsc::Sender<Input>,
+) -> Result<()> {
     let (mut socket, _) = connect_async(&config.url).await.context("cannot connect")?;
     while let Some(message) = socket.next().await {
         let Message::Text(text) = message? else { continue };
@@ -55,13 +61,15 @@ async fn follow(config: &HomeAssistantConfig, token: &str, inputs: &mpsc::Sender
             Some("event") => {
                 let data = &message["event"]["data"];
                 let Ok(new) = EntityState::deserialize(&data["new_state"]) else { continue };
-                for input in changed(config, data["old_state"]["state"].as_str(), &new) {
+                let old = data["old_state"]["state"].as_str();
+                for input in level(chattiness, &new).into_iter().chain(changed(config, old, &new)) {
                     inputs.send(input).await?;
                 }
             }
             Some("result") if message["id"] == 2 => {
                 let states: Vec<EntityState> = serde_json::from_value(message["result"].clone())?;
-                for input in states.iter().filter_map(|state| room(config, state)) {
+                for input in states.iter().filter_map(|state| level(chattiness, state).or_else(|| room(config, state)))
+                {
                     inputs.send(input).await?;
                 }
             }
@@ -73,6 +81,20 @@ async fn follow(config: &HomeAssistantConfig, token: &str, inputs: &mpsc::Sender
 
 fn known(state: &str) -> bool {
     !matches!(state, "unavailable" | "unknown" | "")
+}
+
+/// The chattiness, if this is the entity that sets it.
+fn level(chattiness: Option<&str>, state: &EntityState) -> Option<Input> {
+    if chattiness != Some(state.entity_id.as_str()) || !known(&state.state) {
+        return None;
+    }
+    match state.state.parse::<f64>() {
+        Ok(level) => Some(Input::Chattiness(level.round().clamp(1.0, 10.0) as u8)),
+        Err(_) => {
+            warn!("chattiness: {} is {:?}, which is not a number", state.entity_id, state.state);
+            None
+        }
+    }
 }
 
 /// What an entity says about the office, if it is one of the configured ones.
@@ -171,6 +193,22 @@ mod tests {
     fn without_a_condition_every_change_fires() {
         assert_eq!(events(Watch::default(), Some("2026-01-01T10:00"), "2026-01-01T11:00").len(), 1);
         assert!(events(Watch::default(), Some("a"), "unavailable").is_empty());
+    }
+
+    #[test]
+    fn chattiness_is_read_from_a_number() {
+        let read = |state: &str| {
+            let entity_id = "input_number.blip".into();
+            let state = EntityState { entity_id, state: state.into(), attributes: Value::Null };
+            assert!(level(None, &state).is_none() && level(Some("input_number.other"), &state).is_none());
+            level(Some("input_number.blip"), &state).map(|input| match input {
+                Input::Chattiness(level) => level,
+                _ => panic!("only chattiness expected"),
+            })
+        };
+        // Home Assistant writes whole numbers with a decimal.
+        assert_eq!([read("7.0"), read("0"), read("50")], [Some(7), Some(1), Some(10)]);
+        assert_eq!([read("unavailable"), read("on")], [None, None]);
     }
 
     #[test]

@@ -220,6 +220,20 @@ Checked in this order:
 | `high` | 20 s | Build failed, agent finished, laundry done, print finished |
 | `urgent` | none | Doorbell, print failed, overheating server |
 
+`chattiness` in `brain.toml` runs from 1 to 10, and is 3 by default. It is either that number, or a Home
+Assistant entity that holds one, such as an `input_number`. Blip then follows the entity right away, wakes up
+when it goes up, and is at 3 until Home Assistant has told its value. The table shows the gaps at 10. Every
+step down makes those of `low` and `normal` 1.5 times as long, and so the pauses between idle activities
+(8.6). `high` and `urgent` stay as they are: they matter however quiet Blip is.
+
+| `chattiness` | `low` | `normal` | Pause between idle activities |
+|---|---|---|---|
+| 10 | 20 min | 3 min | 4–9 min |
+| 7 | 1 h | 10 min | 13–30 min |
+| 5 | 2.5 h | 23 min | 30–70 min |
+| 3 | 6 h | 50 min | 1–2.5 h |
+| 1 | 13 h | 2 h | 2.5–6 h |
+
 Occupancy that is unknown counts as "in use". Quiet hours only exist while the office is in use.
 The last event Blip kept to itself is remembered, and may surface later: *"I could have told you
 the printer was warming up. I chose peace."*
@@ -423,12 +437,14 @@ Defined in `brain/src/emotion.rs` as combinations of the primitives in section 5
 
 ### 8.6 Idle life
 
-When nothing is happening, Blip looks around. Every 4 to 9 minutes, at random, it does one of these:
+When nothing is happening, Blip looks around. After 5 minutes it falls asleep: eyes closed, no motor noise.
+It sleeps until it has something to say, someone touches or talks to it, or it is time for its next
+activity. That takes minutes or hours, depending on `chattiness` (6.2). It is then one of these, at random:
 
 - Follows something across the room, then shrugs. *Pretend in v1: it does not use the camera.*
 - Hums two notes a few times, then stops, embarrassed.
 - Mutters a fragment of a memory, or tells a whole one.
-- Naps for 30 seconds, then: "I wasn't sleeping. I was... conserving power."
+- After sleeping, with a soft "hm?": "I wasn't sleeping. I was... conserving power."
 - Counts something, sarcastically: "One mug. Two mugs. A suspicious number of mugs."
 - Looks at the homelab: "Your CPU is at 12%. Living the dream, I see." Needs a CPU sensor in the
   configuration; skipped without one.

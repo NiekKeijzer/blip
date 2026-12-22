@@ -34,6 +34,7 @@ pub async fn serve(listener: TcpListener, config: Config, secrets: Secrets) -> R
             .map(|transcriber| services::transcriber(transcriber, &secrets, &client))
             .transpose()?,
     };
+    let chattiness = config.robot.chattiness.entity().map(str::to_string);
     let memory = memory::Memory::open(&config.memory)?;
     let (status, status_seen) = watch::channel(None);
     let mind = mind::Mind::new(lines::Personality::load()?, services, memory, config.robot, status);
@@ -45,7 +46,7 @@ pub async fn serve(listener: TcpListener, config: Config, secrets: Secrets) -> R
     let (inputs, received) = mpsc::channel(64);
     if let Some(home_assistant) = config.home_assistant {
         let token = secrets.home_assistant.clone().context("HOME_ASSISTANT_TOKEN is not set")?;
-        tokio::spawn(sources::home_assistant::run(home_assistant, token, inputs.clone()));
+        tokio::spawn(sources::home_assistant::run(home_assistant, chattiness, token, inputs.clone()));
     }
     let router = http::router(inputs, &secrets);
     tokio::select! {

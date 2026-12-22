@@ -31,3 +31,4 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 [dev-dependencies]
 axum = { version = "0.8.9", features = ["multipart"] }
 tempfile = "3.27.0"
+tokio = { version = "1.55.0", features = ["test-util"] }
