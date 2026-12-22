@@ -64,6 +64,24 @@ impl Robot {
         let _ = self.talking.clone().wait_for(|talking| *talking).await;
     }
 
+    /// A robot that only notes what it was sent, and when.
+    #[cfg(test)]
+    pub fn fake() -> (Self, mpsc::UnboundedReceiver<(Instant, ToRobot)>) {
+        let (out, mut outgoing) = mpsc::channel(32);
+        let (note, noted) = mpsc::unbounded_channel();
+        let (talking, spoken) = (watch::channel(false), watch::channel(0));
+        tokio::spawn(async move {
+            let _open = (talking.0, spoken.0);
+            while let Some(sent) = outgoing.recv().await {
+                if let Outgoing::Message(message) = sent {
+                    let _ = note.send((Instant::now(), message));
+                }
+            }
+        });
+        let opened_remotely = Arc::default();
+        (Self { id: 0, out, talking: talking.1, spoken: spoken.1, opened_remotely }, noted)
+    }
+
     /// Plays speech and waits until the robot has finished it.
     pub async fn play(&self, mut pcm: Pcm) -> Result<()> {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);

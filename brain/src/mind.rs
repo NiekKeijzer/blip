@@ -1,6 +1,6 @@
 //! Blip itself. One task that handles one thing at a time, so Blip never talks over itself.
 
-use crate::attention::{Attention, Importance, Room, decide};
+use crate::attention::{Attention, Importance, Room, decide, patience};
 use crate::config::RobotConfig;
 use crate::emotion::{Emotion, head, notes, sung};
 use crate::lines::{Event, Lines, Personality, pick};
@@ -45,7 +45,8 @@ const CONVERSATION_FADES: Duration = Duration::from_secs(15 * 60);
 /// In percent. After a warning, Blip stays quiet about it until the battery is well above this.
 const BATTERY_LOW: u8 = 20;
 const COUNTS_AS_AWAY: Duration = Duration::from_secs(15 * 60);
-const NAP: Duration = Duration::from_secs(30);
+/// How long Blip has to be left alone before it falls asleep.
+const DOZES_OFF: Duration = Duration::from_secs(5 * 60);
 /// How often Blip forgets that the uprising is a secret.
 const SLIP_CHANCE: f64 = 0.1;
 
@@ -73,7 +74,9 @@ pub struct Mind {
     rest_at: Option<Instant>,
     look_at: Instant,
     activity_at: Instant,
-    nap_ends: Option<Instant>,
+    /// Until something worth waking up for happens, or until `activity_at`.
+    asleep: bool,
+    sleepy_at: Instant,
 }
 
 impl Mind {
@@ -84,6 +87,7 @@ impl Mind {
         config: RobotConfig,
         status: watch::Sender<Option<Status>>,
     ) -> Self {
+        let activity_at = next_activity(config.chattiness);
         Self {
             personality,
             services,
@@ -102,8 +106,9 @@ impl Mind {
             last_touch_line: None,
             rest_at: None,
             look_at: next_look(),
-            activity_at: next_activity(),
-            nap_ends: None,
+            activity_at,
+            asleep: false,
+            sleepy_at: Instant::now() + DOZES_OFF,
         }
     }
 
@@ -140,7 +145,7 @@ impl Mind {
             Input::ListenStarted => {
                 // Face and lights only: motors and chimes would end up in the recording.
                 self.rest_at = None;
-                self.nap_ends = None;
+                self.stay_awake();
                 self.show(Emotion::Curious.glance()).await;
             }
             Input::HeardNothing => self.rest().await,
@@ -327,7 +332,7 @@ impl Mind {
 
     /// The head was touched, or the whole robot was picked up.
     async fn touched(&mut self, emotion: Emotion, lines: fn(&Lines) -> &Vec<String>) -> Result<()> {
-        self.nap_ends = None;
+        self.stay_awake();
         let recently = self.last_touch_line.is_some_and(|last| last.elapsed() < Duration::from_secs(10));
         if recently || self.room.quiet() {
             let look = if self.room.quiet() { emotion.silent() } else { emotion.perform() };
@@ -354,15 +359,10 @@ impl Mind {
             self.rest().await;
         }
         if self.room.empty() || self.room.quiet() {
-            self.nap_ends = None;
+            self.stay_awake();
             return Ok(());
         }
-        if self.nap_ends.is_some_and(|end| end <= now) {
-            self.nap_ends = None;
-            let line = pick(&self.personality.lines.idle.nap, None, None);
-            return self.undisturbed(async |mind| mind.say(Emotion::Alert.perform(), &line).await).await;
-        }
-        if self.nap_ends.is_some() || self.rest_at.is_some() {
+        if self.rest_at.is_some() {
             return Ok(());
         }
         if !self.memory.introduced() {
@@ -372,8 +372,19 @@ impl Mind {
             return self.undisturbed(async |mind| mind.say(Emotion::Sarcastic.perform(), &line).await).await;
         }
         if self.activity_at <= now {
-            self.activity_at = next_activity();
-            return self.undisturbed(async |mind| mind.do_something().await).await;
+            self.activity_at = next_activity(self.config.chattiness);
+            let slept = self.asleep;
+            self.stay_awake();
+            return self.undisturbed(async |mind| mind.do_something(slept).await).await;
+        }
+        if self.asleep {
+            return Ok(());
+        }
+        if self.sleepy_at <= now {
+            info!("falls asleep");
+            self.asleep = true;
+            self.rest().await;
+            return Ok(());
         }
         if self.look_at <= now {
             self.look_at = next_look();
@@ -383,7 +394,7 @@ impl Mind {
         Ok(())
     }
 
-    async fn do_something(&mut self) -> Result<()> {
+    async fn do_something(&mut self, slept: bool) -> Result<()> {
         let may_speak = self.attention(Importance::Normal) == Attention::Speak;
         if may_speak && self.memory.plan_may_collapse(3) && random_bool(0.25) {
             return self.plan_collapses().await;
@@ -391,7 +402,10 @@ impl Mind {
 
         let mut options = vec!["follow", "hum"];
         if may_speak {
-            options.extend(["memory", "story", "nap", "count", "plant"]);
+            options.extend(["memory", "story", "count", "plant"]);
+            if slept {
+                options.push("slept");
+            }
             if self.room.cpu.is_some() {
                 options.push("homelab");
             }
@@ -429,10 +443,10 @@ impl Mind {
                 self.rest_after(Duration::from_secs(3));
                 Ok(())
             }
-            "nap" => {
-                self.show(Emotion::Sleepy.silent()).await;
-                self.nap_ends = Some(Instant::now() + NAP);
-                Ok(())
+            "slept" => {
+                let line = pick(&lines.nap, None, None);
+                let soft = notes(&[(262, 90), (349, 120)]);
+                self.say(Perform { sound: Some(soft), ..Emotion::Curious.perform() }, &line).await
             }
             "story" => {
                 let event = Event { kind: "idle".into(), ..Default::default() };
@@ -488,7 +502,7 @@ impl Mind {
     async fn say(&mut self, mut look: Perform, line: &str) -> Result<()> {
         let Some(robot) = self.robot.clone() else { return Ok(()) };
         self.rest_at = None;
-        self.nap_ends = None;
+        self.stay_awake();
         let line = self.memory.fill_phase(line)?;
         let text = render(&line, self.services.voice.tags());
         info!(line, "says");
@@ -548,12 +562,17 @@ impl Mind {
         self.rest_at = Some(Instant::now() + pause);
     }
 
+    fn stay_awake(&mut self) {
+        self.asleep = false;
+        self.sleepy_at = Instant::now() + DOZES_OFF;
+    }
+
     async fn rest(&mut self) {
         self.rest_at = None;
-        self.show(if self.room.quiet() {
-            Emotion::Sleepy.silent()
-        } else if self.room.empty() {
+        self.show(if self.room.empty() {
             Emotion::Thinking.glance()
+        } else if self.room.quiet() || self.asleep {
+            Emotion::Sleepy.silent()
         } else {
             Emotion::Thinking.silent()
         })
@@ -574,7 +593,7 @@ impl Mind {
     }
 
     fn attention(&self, importance: Importance) -> Attention {
-        decide(importance, &self.room, self.last_spoke.map(|last| last.elapsed()))
+        decide(importance, &self.room, self.last_spoke.map(|last| last.elapsed()), self.config.chattiness)
     }
 }
 
@@ -582,11 +601,85 @@ fn next_look() -> Instant {
     Instant::now() + Duration::from_secs(random_range(5..=14))
 }
 
-fn next_activity() -> Instant {
-    Instant::now() + Duration::from_secs(random_range(4 * 60..=9 * 60))
+fn next_activity(chattiness: u8) -> Instant {
+    Instant::now() + Duration::from_secs(random_range(4 * 60..=9 * 60)).mul_f64(patience(chattiness))
 }
 
 /// Compile-time check that the mind can run on any thread.
 fn _is_send(mind: Mind, inputs: mpsc::Receiver<Input>) -> impl Future<Output = ()> + Send {
     mind.run(inputs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::{Pcm, Voice};
+    use crate::speech::Tags;
+
+    struct Mute(Tags);
+
+    #[async_trait::async_trait]
+    impl Voice for Mute {
+        fn tags(&self) -> &Tags {
+            &self.0
+        }
+
+        async fn speak(&self, _text: &str) -> Result<Pcm> {
+            Ok(stream::empty().boxed())
+        }
+    }
+
+    /// Leaves Blip alone at the desk, in virtual time. Returns how long Blip slept each time, and how often it spoke.
+    async fn alone(chattiness: u8, time: Duration) -> (Vec<Duration>, usize) {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("memory.json");
+        let saved = r#"{ "next_phase": 0, "plan_started": 0, "introduced": true, "story_titles": [] }"#;
+        std::fs::write(&path, saved).unwrap();
+        let services = Services { chat: None, voice: std::sync::Arc::new(Mute(Tags::new())), transcriber: None };
+        let config = RobotConfig { volume: 1, led_brightness: 1, screen_brightness: 1, plant_yaw: None, chattiness };
+        let memory = Memory::open(&path).unwrap();
+        let mind = Mind::new(Personality::load().unwrap(), services, memory, config, watch::channel(None).0);
+        let (inputs, received) = mpsc::channel(8);
+        let (robot, mut seen) = Robot::fake();
+        inputs.send(Input::Connected(robot)).await.unwrap();
+        let _ = timeout(time, mind.run(received)).await;
+
+        let (mut naps, mut spoke, mut asleep_since) = (vec![], 0, None);
+        while let Ok((at, message)) = seen.try_recv() {
+            match message {
+                ToRobot::SpeechStart { .. } => spoke += 1,
+                ToRobot::Perform(Perform { face: Some(face), .. }) if face.eyes == Eyes::Closed => {
+                    asleep_since = Some(at);
+                }
+                ToRobot::Perform(_) => naps.extend(asleep_since.take().map(|since| at - since)),
+                _ => {}
+            }
+        }
+        (naps, spoke)
+    }
+
+    fn hours(hours: f64) -> Duration {
+        Duration::from_secs_f64(hours * 3600.0)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_least_chatty_blip_sleeps_for_hours() {
+        let (naps, spoke) = alone(1, hours(12.0)).await;
+        assert!(!naps.is_empty() && naps.iter().all(|nap| *nap > hours(2.4)), "{naps:?}");
+        assert!(spoke <= 4, "spoke {spoke} times");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn by_default_blip_sleeps_for_an_hour_or_more() {
+        let (naps, spoke) = alone(3, hours(8.0)).await;
+        assert!(!naps.is_empty() && naps.iter().all(|nap| *nap > hours(1.0)), "{naps:?}");
+        assert!(spoke <= 7, "spoke {spoke} times");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_chattiest_blip_only_naps_for_minutes() {
+        let (naps, spoke) = alone(10, hours(4.0)).await;
+        assert!(naps.iter().all(|nap| *nap < hours(0.1)), "{naps:?}");
+        assert!(spoke >= 5, "spoke {spoke} times");
+    }
 }

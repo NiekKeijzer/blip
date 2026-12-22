@@ -1,6 +1,6 @@
 //! `brain.toml` and the secrets from the environment. SPEC.md section 6.7.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +28,9 @@ pub struct RobotConfig {
     pub screen_brightness: u8,
     /// Where the suspicious plant is, in degrees; positive is Blip's left.
     pub plant_yaw: Option<i16>,
+    /// How often Blip does something by itself, from 1 (asleep for hours) to 10 (every few minutes).
+    #[serde(default = "calm")]
+    pub chattiness: u8,
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,6 +122,10 @@ pub struct Watch {
     pub below: Option<f64>,
 }
 
+fn calm() -> u8 {
+    3
+}
+
 fn mqtt_port() -> u16 {
     1883
 }
@@ -134,7 +141,14 @@ fn elevenlabs_url() -> String {
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
-        toml::from_str(&text).with_context(|| format!("mistake in {}", path.display()))
+        Self::parse(&text).with_context(|| format!("mistake in {}", path.display()))
+    }
+
+    fn parse(text: &str) -> Result<Self> {
+        let config: Self = toml::from_str(text)?;
+        let chattiness = config.robot.chattiness;
+        ensure!((1..=10).contains(&chattiness), "chattiness is {chattiness}, but must be from 1 to 10");
+        Ok(config)
     }
 }
 
@@ -172,5 +186,19 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("brain.example.toml");
         let config = Config::load(&path).unwrap();
         assert!(config.voice.kokoro.is_some() && config.voice.voxi.is_some() && config.voice.elevenlabs.is_some());
+    }
+
+    #[test]
+    fn chattiness_is_optional_and_within_limits() {
+        let chattiness = |setting: &str| {
+            let robot = format!("volume = 1, led_brightness = 1, screen_brightness = 1{setting}");
+            let text = format!("listen = ''\nmemory = ''\nrobot = {{ {robot} }}\nvoice = {{ provider = 'kokoro' }}");
+            Config::parse(&text).map(|config| config.robot.chattiness)
+        };
+        assert_eq!(chattiness("").unwrap(), 3);
+        assert_eq!(chattiness(", chattiness = 10").unwrap(), 10);
+        for wrong in ["0", "-1", "11", "0.5"] {
+            assert!(chattiness(&format!(", chattiness = {wrong}")).is_err(), "{wrong}");
+        }
     }
 }
