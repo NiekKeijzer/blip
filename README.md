@@ -1,8 +1,8 @@
 # Blip
 
 [![ci](https://img.shields.io/github/actions/workflow/status/NiekKeijzer/blip/checks.yml?branch=main&label=ci&style=for-the-badge&logo=githubactions&labelColor=24292f)](https://github.com/NiekKeijzer/blip/actions/workflows/checks.yml)
-[![docker](https://img.shields.io/docker/v/niekkeijzer/blip-brain?sort=semver&label=docker&style=for-the-badge&logo=docker&labelColor=24292f)](https://hub.docker.com/r/niekkeijzer/blip-brain)
-[![size](https://img.shields.io/docker/image-size/niekkeijzer/blip-brain?sort=semver&label=size&style=for-the-badge&logo=docker&labelColor=24292f)](https://hub.docker.com/r/niekkeijzer/blip-brain)
+[![docker](https://img.shields.io/docker/v/niekkeijzer/blip?sort=semver&label=docker&style=for-the-badge&logo=docker&labelColor=24292f)](https://hub.docker.com/r/niekkeijzer/blip)
+[![size](https://img.shields.io/docker/image-size/niekkeijzer/blip?sort=semver&label=size&style=for-the-badge&logo=docker&labelColor=24292f)](https://hub.docker.com/r/niekkeijzer/blip)
 [![rust](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FNiekKeijzer%2Fblip%2Fmain%2Fmise.toml&query=%24.tools.rust.version&label=rust&style=for-the-badge&logo=rust&labelColor=24292f)](mise.toml)
 [![license](https://img.shields.io/github/license/NiekKeijzer/blip?label=license&style=for-the-badge&labelColor=24292f)](LICENSE)
 [![AI:X I curate](https://img.shields.io/badge/-I%20curate-grey?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAwIDEwMDAiIHdpZHRoPSIxMDAwIiBoZWlnaHQ9IjEwMDAiIGZpbGw9IndoaXRlIj4KICAgIDxjaXJjbGUgY3g9IjUwMCIgY3k9IjUwMCIgcj0iNDUyLjMiIGZpbGw9Im5vbmUiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iNDguNyIgLz4KICAgIDxwYXRoIGQ9Ik0yMzkuMSA0MTUuNkwyMTQuNTMgNTIzLjZMMjYzLjg1IDUyMy42TDIzOS4xIDQxNS42Wk0yMDcuMjkgMzY3Ljg4TDI3MS4xIDM2Ny44OEwzNDIuMzMgNjMxLjc4TDI5MC4xOSA2MzEuNzhMMjczLjkyIDU2Ni41NkwyMDQuMTEgNTY2LjU2TDE4OC4yIDYzMS43OEwxMzYuMDUgNjMxLjc4TDIwNy4yOSAzNjcuODhaTTM3Ny4wMSA0MTMuODRMMzc3LjAxIDM2Ny44OEw1MzQuMTQgMzY3Ljg4TDUzNC4xNCA0MTMuODRMNDgxLjY1IDQxMy44NEw0ODEuNjUgNTg1LjgzTDUzNC4xNCA1ODUuODNMNTM0LjE0IDYzMS43OEwzNzcuMDEgNjMxLjc4TDM3Ny4wMSA1ODUuODNMNDI5LjUgNTg1LjgzTDQyOS41IDQxMy44NEwzNzcuMDEgNDEzLjg0Wk01NjguODggNDA2LjA1TDYyNy43NCA0MDYuMDVMNjI3Ljc0IDQ3MC41N0w1NjguODggNDcwLjU3TDU2OC44OCA0MDYuMDVaTTU2OC44OCA1MjkuMDhMNjI3Ljc0IDUyOS4wOEw2MjcuNzQgNTkzLjk1TDU2OC44OCA1OTMuOTVMNTY4Ljg4IDUyOS4wOFpNODUzLjkgNjMxLjc4TDc5OS45OSA2MzEuNzhMNzQ5LjYyIDU0NC40Nkw2OTkuNDIgNjMxLjc4TDY0NS41MSA2MzEuNzhMNzIyLjkzIDQ5Ny44TDY0Ny42MyAzNjcuODhMNzAxLjU0IDM2Ny44OEw3NDkuNjIgNDUxLjg0TDc5Ny44NyAzNjcuODhMODUxLjc4IDM2Ny44OEw3NzYuODQgNDk3LjhMODUzLjkgNjMxLjc4WiIgLz4KPC9zdmc%2BCg%3D%3D&labelColor=13171f)](https://0rwx.com)
@@ -59,14 +59,14 @@ written lines and cannot hold a conversation.
 
 ### On a server
 
-The brain is also a Docker image for amd64 and arm64: `niekkeijzer/blip-brain` on Docker Hub, and
-`ghcr.io/niekkeijzer/blip-brain`. GitHub Actions publishes it after the checks pass: `edge` for every push
+The brain is also a Docker image for amd64 and arm64: `niekkeijzer/blip` on Docker Hub, and
+`ghcr.io/niekkeijzer/blip`. GitHub Actions publishes it after the checks pass: `edge` for every push
 to `main`, and `1.2.3`, `1.2` and `latest` for a tag `v1.2.3`.
 
 ```yaml
 services:
   blip:
-    image: ghcr.io/niekkeijzer/blip-brain:edge
+    image: ghcr.io/niekkeijzer/blip:edge
     restart: unless-stopped
     ports: ["8787:8787"]
     env_file: .env
