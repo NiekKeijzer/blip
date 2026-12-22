@@ -1,0 +1,9 @@
+.DS_Store
+/target/
+.env
+/brain/brain.toml
+/brain/memory.json
+/.platformio/
+/firmware/.pio/
+/firmware/data/config.json
+/voices/voxi/

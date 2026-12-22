@@ -1,0 +1,1 @@
+{"type":"perform","face":{"eyes":"half","mouth":"flat","brow":"raised","extra":"none"},"leds":{"pattern":"blink","colors":["#ffaa00","#201000"],"period_ms":1200},"head":{"frames":[{"yaw":20,"pitch":25,"ms":900},{"yaw":-5,"pitch":40,"ms":400}],"repeat":true},"sound":[{"hz":220,"ms":80},{"hz":0,"ms":60}]}

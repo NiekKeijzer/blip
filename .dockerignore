@@ -1,0 +1,7 @@
+# Only what the brain is built from. Secrets, settings and the 5 GB of firmware tools stay out.
+*
+!Cargo.toml
+!Cargo.lock
+!brain/Cargo.toml
+!brain/src
+!brain/personality

@@ -1,0 +1,33 @@
+[package]
+name = "blip-brain"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+async-trait = "0.1.92"
+axum = { version = "0.8.9", features = ["ws"] }
+bytes = "1.12.2"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+dotenvy = "0.15.7"
+futures = "0.3.34"
+hex = "0.4.3"
+hmac = "0.13.0"
+rand = "0.10.5"
+regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream", "multipart", "query", "rustls"] }
+rumqttc = { version = "0.25.1", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+subtle = "2.6.1"
+tokio = { version = "1.55.0", features = ["full"] }
+tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-native-roots"] }
+toml = "1.2.3"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[dev-dependencies]
+axum = { version = "0.8.9", features = ["multipart"] }
+tempfile = "3.27.0"

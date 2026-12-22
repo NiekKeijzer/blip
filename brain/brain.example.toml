@@ -1,0 +1,67 @@
+# Copy to brain.toml. Secrets do not belong here; they go in .env (see .env.example in the main folder).
+
+listen = "0.0.0.0:8787"
+memory = "memory.json"
+
+[robot]
+volume = 150             # 0-255
+led_brightness = 70      # 0-255
+screen_brightness = 140  # 0-255
+# plant_yaw = 45         # where the plant is; degrees, positive is Blip's left
+
+[chat]
+provider = "mistral"
+model = "mistral-small-latest"
+
+[transcriber]
+provider = "mistral"
+model = "voxtral-mini-latest"
+# To keep audio in the house, use a local server with the OpenAI-style API instead:
+# provider = "whisper"
+# url = "http://localhost:8000/v1"
+# model = "whisper-1"
+
+[voice]
+provider = "kokoro"      # kokoro | voxi | elevenlabs
+
+# Both run on Kokoro-FastAPI; the README has the commands to start them.
+[voice.kokoro]
+url = "http://localhost:8880/v1"
+voice = "af_bella"       # blends work too: "af_bella(7)+am_adam(3)"
+speed = 1.05
+
+[voice.voxi]
+url = "http://localhost:8881/v1"
+voice = "bf_neutral"     # for text without a tag; tags switch to the matching emotion
+speed = 1.05
+
+[voice.elevenlabs]
+voice_id = "your-voice-id"
+model = "eleven_v4"      # eleven_v4_turbo and eleven_v3 also understand tags
+
+# [home_assistant]
+# url = "ws://homeassistant.local:8123/api/websocket"
+# occupancy = "binary_sensor.office_occupancy"
+# quiet_hours = "input_boolean.quiet_hours"
+# cpu = "sensor.server_cpu"
+#
+# [[home_assistant.watch]]
+# entity = "sensor.washing_machine_state"
+# to = "finished"
+# kind = "laundry.washed"
+#
+# [[home_assistant.watch]]
+# entity = "sensor.server_temperature"
+# above = 80
+# kind = "homelab.hot"
+#
+# [[home_assistant.watch]]          # no condition: every change counts, e.g. a doorbell event
+# entity = "event.front_door_bell"
+# kind = "door.bell"
+
+# Shows Blip as a device in Home Assistant: battery, charging, Wi-Fi signal and temperature. Needs the
+# MQTT integration there, and MQTT_PASSWORD in .env.
+# [mqtt]
+# host = "homeassistant.local"
+# port = 1883
+# username = "blip"

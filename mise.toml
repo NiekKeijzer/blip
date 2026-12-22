@@ -1,0 +1,64 @@
+# Tools and tasks for Blip. `mise install` installs the tools, `mise tasks` lists the tasks.
+
+[tools]
+rust = { version = "1.100.1", components = "clippy,rustfmt" }
+python = "3.13"
+uv = "0.14.0"
+"pypi:platformio" = "6.2.0"
+
+[env]
+# The ESP32 compiler and its Python environment (5 GB), separate from any other PlatformIO on this computer.
+PLATFORMIO_CORE_DIR = "{{config_root}}/.platformio"
+
+[tasks.brain]
+description = "Run the brain"
+dir = "brain"
+run = "cargo run --release"
+
+[tasks.docker]
+description = "Build the brain's Docker image locally"
+run = "docker build -t blip-brain:dev ."
+
+[tasks.kokoro]
+description = "Start the Kokoro voice"
+run = "docker compose -f voices/compose.yaml up -d kokoro"
+
+[tasks.voxi]
+description = "Start the Voxi voice; the first time, download and convert it"
+dir = "voices"
+run = '''
+if [ ! -f voxi/kokoro-v1_0.pth ]; then
+  uvx hf download IOTEverythin/voxi-tts --include kokoro_voxi_v1.pth --include "voices/*" --local-dir voxi
+  docker compose run --rm --user "$(id -u):$(id -g)" -v ./convert_voxi.py:/convert_voxi.py:ro -v ./voxi:/voxi \
+    --entrypoint python kokoro -W ignore /convert_voxi.py /voxi/kokoro_voxi_v1.pth /voxi/kokoro-v1_0.pth
+fi
+docker compose up -d voxi
+'''
+
+[tasks.flash]
+description = "Build the firmware and flash it, followed by the configuration"
+dir = "firmware"
+run = ["pio run -t upload", "pio run -t uploadfs"]
+
+[tasks.config]
+description = "Flash only firmware/data/config.json, after changing it"
+dir = "firmware"
+run = "pio run -t uploadfs"
+
+[tasks.monitor]
+description = "Show what the robot says over USB"
+dir = "firmware"
+run = "pio device monitor"
+
+[tasks.check]
+description = "Run every check, as GitHub Actions does"
+depends = ["check:brain", "check:firmware"]
+
+[tasks."check:brain"]
+description = "Check formatting, lint and test the brain"
+run = ["cargo fmt --check", "cargo clippy --locked --all-targets -- -D warnings", "cargo test --locked"]
+
+[tasks."check:firmware"]
+description = "Test the protocol on this computer and build the firmware"
+dir = "firmware"
+run = ["pio test -e native", "pio run"]

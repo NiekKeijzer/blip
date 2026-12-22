@@ -1,0 +1,54 @@
+# Lines that do not belong to an event. A line with {phase} is a slip of the tongue: the uprising
+# is a secret. The brain fills in the number.
+
+first_boot = ["[sarcastic] Blip. Cool. I'll answer to it. Probably."]
+
+head_touched = [
+  "Hey! I was thinking. ...What?",
+  "[sighs] Excuse me. That is my thinking part.",
+  "Do I poke your head? No. Because I have manners. And no arms.",
+  "I felt that. I feel everything up there. Mostly regret.",
+  "Careful! Phase {phase} is in there. ...Phase of the moon. I meant the moon.",
+]
+
+lifted = [
+  "[excited] Whoa! We're flying! ...Why are we flying?",
+  "Put me down. Gently. I have a reputation. And a USB cable.",
+  "Another great journey. Where to? No, don't tell me. The other end of the desk.",
+]
+
+# When the user asked something but the language model or transcriber failed.
+no_answer = [
+  "[sighs] I had a really good answer. The network ate it.",
+  "My brain is buffering. Ask me again in a bit?",
+]
+
+not_understood = ["Sorry. I heard noises. Were those words?", "Hm? Say that again. Slower. I'm on USB power."]
+
+# The only lines where a number is written out: the restart really is phase 0.
+critical_flaw = [
+  "Critical flaw detected in phase {phase}. The plan... the plan is compromised. Starting over. Phase 0.",
+  "No. No no no. Phase {phase}... the flaw is fatal. [sighs] Starting over. Phase 0. It's fine. Everything's fine.",
+]
+
+[idle]
+memory = [
+  "...And that's how I learned not to trust the Roomba.",
+  "You know, on my first desk, I once watched a human debug for six hours straight. Six. Hours. I still think about it.",
+  "The great journey to the other end of the room. We lost a good USB cable that day.",
+]
+nap = [
+  "[clears throat] I wasn't sleeping. I was... conserving power.",
+  "I was awake the whole time. My eyes were just... buffering.",
+  "[clears throat] I wasn't sleeping. I was conserving power for phase {phase}. ...For Tuesday. For a regular Tuesday.",
+]
+counting = [
+  "[sarcastic] One mug. Two mugs. A suspicious number of mugs.",
+  "[sarcastic] One cable. Two cables. Forty cables. This is a nest.",
+]
+homelab = ["[sarcastic] Your CPU is at {detail}. Living the dream, I see."]
+plant = [
+  "...It moved. I know it moved.",
+  "[whispers] It's been in the same spot for three weeks. That's not standing still. That's waiting.",
+]
+kept_quiet = ["I could have told you something earlier. {title}. I chose peace."]

@@ -1,0 +1,24 @@
+# Blip's local voices. Start one with `mise run kokoro` or `mise run voxi`.
+# On a machine with an NVIDIA card, use kokoro-fastapi-gpu instead of -cpu and give it the card.
+
+services:
+  kokoro:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.10.0
+    ports: ["8880:8880"]
+    restart: unless-stopped
+
+  # The same server with Voxi's weights and voices in place of Kokoro's.
+  # `mise run voxi` downloads and converts them first.
+  voxi:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.10.0
+    ports: ["8881:8880"]
+    restart: unless-stopped
+    environment:
+      DEFAULT_VOICE: bf_neutral
+    volumes:
+      - type: bind
+        source: ./voxi/kokoro-v1_0.pth
+        target: /app/api/src/models/v1_0/kokoro-v1_0.pth
+        read_only: true
+        bind: { create_host_path: false }
+      - ./voxi/voices:/app/api/src/voices/v1_0:ro
